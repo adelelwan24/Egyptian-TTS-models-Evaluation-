@@ -40,7 +40,7 @@ Add `tts_eval/models/<name>.py` with a class `Adapter(TTSAdapter)` that has
 |---|---|
 | tiny-voca-arabic | Modern Standard Arabic voice, not Egyptian. Diacritics written by hand, not CATT. |
 | voicetut-tts | Egyptian, speaker Sarah. Seconds per line on an RTX 3050, minutes on CPU. |
-| namaa-egyptian-tts | Egyptian, Chatterbox built-in voice. |
+| namaa-egyptian-tts | Egyptian, Chatterbox built-in voice. It can stop a line early when it detects repetition (`forcing EOS` in its log), so listen for cut-off endings. |
 
 Removed:
 
