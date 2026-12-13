@@ -27,7 +27,7 @@ for n, (plain, dia) in enumerate(zip(lines, marked), 1):
         continue
     for (p, _), (d, _) in zip(a, b):
         cache[p] = d
-with open(ROOT / "data/diacritics.jsonl", "w", encoding="utf-8") as f:
+with open(ROOT / "data/diacritics.jsonl", "w", encoding="utf-8", newline="\n") as f:
     for p, d in cache.items():
         f.write(json.dumps({"p": p, "d": d}, ensure_ascii=False) + "\n")
 print(len(cache), "phrases,", bad, "mismatched lines")
