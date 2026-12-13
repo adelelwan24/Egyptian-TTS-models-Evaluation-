@@ -1,0 +1,6 @@
+{
+  "tiny-voca-arabic": {"type": "tiny_voca"},
+  "cairo-tts": {"type": "cairo_tts", "voice": "malak", "device": "cpu"},
+  "voicetut-tts": {"type": "voicetut", "speaker": "Sarah"},
+  "namaa-egyptian-tts": {"type": "namaa", "device": "cpu"}
+}
