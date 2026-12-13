@@ -1,0 +1,6 @@
+# created by generate_reports.py
+.envs/
+models/
+reports/
+logs/
+__pycache__/

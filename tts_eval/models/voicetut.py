@@ -2,14 +2,17 @@
 import tempfile
 from pathlib import Path
 
-from ..base import Audio, TTSAdapter, register
+from ..base import Audio, TTSAdapter, best_device
 
 
-@register("voicetut")
-class VoiceTutAdapter(TTSAdapter):
+class Adapter(TTSAdapter):
     def __init__(self, model_id="mohammedaly22/VoiceTut-TTS", speaker="Sarah"):
         from voicetut_tts import VoiceTutTTS
-        self.tts = VoiceTutTTS.from_pretrained(model_id)
+        self.device = best_device()
+        # half precision is fast on a GPU but very slow on a CPU
+        self.tts = VoiceTutTTS.from_pretrained(
+            model_id, device=self.device,
+            dtype="float16" if self.device == "cuda" else "float32")
         self.speaker = speaker
 
     def synthesize(self, text):

@@ -1,6 +1,34 @@
 {
-  "tiny-voca-arabic": {"type": "tiny_voca"},
-  "cairo-tts": {"type": "cairo_tts", "voice": "malak", "device": "cpu"},
-  "voicetut-tts": {"type": "voicetut", "speaker": "Sarah"},
-  "namaa-egyptian-tts": {"type": "namaa", "device": "cpu"}
+  "tiny-voca-arabic": {
+    "adapter": "tiny_voca",
+    "options": {},
+    "packages": ["numpy", "onnxruntime"],
+    "cuda_torch": false,
+    "downloads": [
+      {"repo": "oddadmix/tiny-voca-arabic", "dir": "models/tiny-voca-arabic",
+       "files": ["onnx/*", "code/*", "LICENSE", "README.md"]}
+    ]
+  },
+  "voicetut-tts": {
+    "adapter": "voicetut",
+    "options": {"speaker": "Sarah"},
+    "packages": ["torch", "git+https://github.com/k2-fsa/OmniVoice.git", "voicetut-tts"],
+    "cuda_torch": true,
+    "downloads": [
+      {"repo": "mohammedaly22/VoiceTut-TTS"},
+      {"repo": "bosonai/higgs-audio-v2-tokenizer"}
+    ]
+  },
+  "namaa-egyptian-tts": {
+    "adapter": "namaa",
+    "options": {},
+    "packages": ["chatterbox-tts"],
+    "cuda_torch": true,
+    "downloads": [
+      {"repo": "NAMAA-Space/NAMAA-Egyptian-TTS", "files": ["t3_mtl23ls_v2.safetensors"]},
+      {"repo": "ResembleAI/chatterbox",
+       "files": ["ve.pt", "t3_mtl23ls_v2.safetensors", "s3gen.pt", "conds.pt",
+                 "grapheme_mtl_merged_expanded_v1.json", "Cangjie5_TC.json"]}
+    ]
+  }
 }

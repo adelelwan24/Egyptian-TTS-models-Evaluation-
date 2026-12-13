@@ -10,9 +10,8 @@ import sys
 import types
 from pathlib import Path
 
-from ..base import TTSAdapter, pcm_to_wav, register
-
-ROOT = Path(__file__).resolve().parents[2]
+from ..base import TTSAdapter, pcm_to_wav
+from ..config import ROOT
 
 # The model skips Latin letters, so names are spelled out in Arabic.
 NAMES = {
@@ -32,8 +31,7 @@ def load_front_end(repo: Path):
             importlib.import_module("tiny_voca_ar.numbers"))
 
 
-@register("tiny_voca")
-class TinyVocaTTS(TTSAdapter):
+class Adapter(TTSAdapter):
     def __init__(self, repo: str = "models/tiny-voca-arabic",
                  diacritics: str = "data/diacritics.jsonl",
                  speed: float = 1.0):
@@ -45,8 +43,12 @@ class TinyVocaTTS(TTSAdapter):
             os.environ["TINY_VOCA_DIACRITIZED"] = str(cache)
         self.np, self.speed = np, speed
         self.text, self.numbers = load_front_end(repo_path)
+        # the GPU is used only if a CUDA build of onnxruntime is installed
+        providers = [p for p in ("CUDAExecutionProvider", "CPUExecutionProvider")
+                     if p in ort.get_available_providers()]
         self.session = ort.InferenceSession(
-            str(repo_path / "onnx" / "model.onnx"), providers=["CPUExecutionProvider"])
+            str(repo_path / "onnx" / "model.onnx"), providers=providers)
+        self.device = "cuda" if self.session.get_providers()[0].startswith("CUDA") else "cpu"
 
     def _digits(self, s):
         return " ".join(self.numbers.ONES[int(d)] for d in s)

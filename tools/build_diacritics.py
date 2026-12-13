@@ -1,4 +1,6 @@
-"""Rebuild data/diacritics.jsonl (tiny-voca only) from data/diacritized.txt."""
+"""Rebuild data/diacritics.jsonl (tiny-voca only) from data/diacritized.txt.
+
+Run with tiny-voca's environment: .envs/tiny-voca-arabic/Scripts/python tools/build_diacritics.py"""
 import json
 import sys
 import unicodedata
@@ -6,13 +8,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from run import fill, load  # noqa: E402
-from tts_eval import build  # noqa: E402
+from tts_eval.base import build  # noqa: E402
+from tts_eval.config import load_lines  # noqa: E402
 
 tts = build("tiny_voca")
 af = tts.text.af
-values = load("data/values.json")
-lines = [tts.prepare(fill(t, values)) for t in load("data/responses.json")]
+lines = [tts.prepare(t) for t in load_lines()]
 marked = (ROOT / "data/diacritized.txt").read_text(encoding="utf-8").strip().split("\n")
 assert len(lines) == len(marked), (len(lines), len(marked))
 

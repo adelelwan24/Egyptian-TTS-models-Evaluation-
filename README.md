@@ -1,35 +1,52 @@
 # Egyptian TTS comparison
 
-Speaks the 50 customer-care agent lines with several TTS models and writes one HTML report per model.
+Speaks customer-care agent lines with several TTS models and writes one HTML report per model.
 
 ## Run
 
-    python generate_reports.py                         all models
-    python generate_reports.py cairo-tts               one model
-    python generate_reports.py voicetut-tts --limit 3  quick trial
+    python generate_reports.py                          all models, 3 lines each
+    python generate_reports.py voicetut-tts             one model
+    python generate_reports.py voicetut-tts --limit 50  all 50 lines
+    python generate_reports.py --download-only          set up and download, no audio
 
-Needs Python 3.10+ and, for voicetut-tts, Git. The first run installs packages and
-downloads model weights. Run the same command again to continue after a stop.
+On Windows you can also double-click `run.bat`. Then open `reports/<model>.html`.
+
+Needs Python 3.10+ and Git. The first run creates an environment per model, installs
+packages and downloads weights (about 20 GB of disk, everything inside this folder).
+Run the same command again to continue after a stop.
+
+With an NVIDIA GPU the PyTorch models are loaded on it automatically (the CUDA build
+of PyTorch is installed for you); otherwise they run on the CPU. tiny-voca runs on the
+CPU: it is small and the CPU build of onnxruntime is installed.
 
 ## Layout
 
-    generate_reports.py  environments, downloads, logs, then run.py
-    run.py             builds one report
-    configs/           model list, voices, CPU or GPU
-    tts_eval/base.py   the adapter interface and generic adapters
-    tts_eval/models/   one adapter per model
-    data/              agent lines, sample values, tiny-voca diacritics
-    tools/             rebuild tiny-voca diacritics
-    models/            local tiny-voca files
-    reports/           <model>.html and audio/<model>/
+    generate_reports.py   the command: environments, logs, one process per model
+    configs/models.json   per model: adapter, options, packages, files to download
+    tts_eval/             download, report, and one adapter per model in models/
+    data/                 agent lines, sample values, tiny-voca diacritics
+    tools/                rebuild tiny-voca diacritics
+
+Not in git, created by the run: `.envs/`, `models/`, `reports/`, `logs/`.
 
 ## Add a model
 
-Add a file in tts_eval/models/ with a class that has synthesize(text) -> Audio,
-import it in tts_eval/models/__init__.py, and add an entry to configs/models.json.
+Add `tts_eval/models/<name>.py` with a class `Adapter(TTSAdapter)` that has
+`synthesize(text) -> Audio`, and an entry in `configs/models.json`.
 
-## Status
+## Models
 
-- tiny-voca-arabic: run successfully. MSA voice; diacritics written by hand, not CATT.
-- cairo-tts, voicetut-tts, namaa-egyptian-tts: adapters written from their model cards, not yet run.
-- Prices and reference numbers in data/values.json are invented.
+| Model | Notes |
+|---|---|
+| tiny-voca-arabic | Modern Standard Arabic voice, not Egyptian. Diacritics written by hand, not CATT. |
+| voicetut-tts | Egyptian, speaker Sarah. Seconds per line on an RTX 3050, minutes on CPU. |
+| namaa-egyptian-tts | Egyptian, Chatterbox built-in voice. |
+
+Removed:
+
+- **cairo-tts**: its weights are not publicly available. `mohammedaly22/Cairo-TTS` on
+  Hugging Face (model and Space) answers 401 to anonymous requests, and the `cairo-tts`
+  package has no other source for them. It can be added back if the author publishes
+  them or grants access.
+
+Prices and reference numbers in `data/values.json` are invented.

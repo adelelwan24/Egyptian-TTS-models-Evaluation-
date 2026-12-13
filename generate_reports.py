@@ -1,33 +1,40 @@
 """Build one TTS report per model. This is the only command you need.
 
-    python generate_reports.py                        all models
-    python generate_reports.py cairo-tts              one model
-    python generate_reports.py voicetut-tts --limit 3 quick trial
+    python generate_reports.py                          all models, 3 lines each
+    python generate_reports.py voicetut-tts             one model
+    python generate_reports.py voicetut-tts --limit 50  all 50 lines
+    python generate_reports.py --download-only          set up and download, no audio
 
-Each model gets its own virtual environment (installed on first use). Output is
-shown live and copied to logs/<model>.log. Run it again after an interruption:
-audio that was already generated is reused.
+Everything is created inside this folder: an environment per model in .envs/,
+weights in models/, reports in reports/ and logs in logs/. Run the same command
+again after an interruption to continue.
 """
 import argparse
 import os
+import shutil
 import subprocess
 import sys
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-ENVS = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".cache")) / "egyptian-tts"
+from tts_eval.config import ROOT, load_models
 
-PACKAGES = {
-    "tiny-voca-arabic": ["numpy", "onnxruntime"],
-    "cairo-tts": ["cairo-tts"],
-    "voicetut-tts": ["torch", "git+https://github.com/k2-fsa/OmniVoice.git", "voicetut-tts"],
-    "namaa-egyptian-tts": ["chatterbox-tts"],
-}
+ENVS = ROOT / ".envs"
+
+# PyPI's PyTorch for Windows is CPU-only, so with an NVIDIA GPU the models marked
+# "cuda_torch" get the CUDA build. 2.6.0 is the version chatterbox-tts requires.
+CUDA_TORCH = ["torch==2.6.0+cu124", "torchaudio==2.6.0+cu124",
+              "--index-url", "https://download.pytorch.org/whl/cu124"]
 
 
 def child_env():
-    env = dict(os.environ, PYTHONUTF8="1", PYTHONUNBUFFERED="1",
-               PYTHONDONTWRITEBYTECODE="1", HF_HUB_DISABLE_SYMLINKS_WARNING="1",
+    """Environment of the model processes: keep every download inside the repo."""
+    env = dict(os.environ, PYTHONUTF8="1", PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1",
+               HF_HOME=str(ROOT / "models" / "huggingface"),
+               PKUSEG_HOME=str(ROOT / "models" / "pkuseg"),
+               TORCH_HOME=str(ROOT / "models" / "torch"),
+               HF_HUB_DISABLE_SYMLINKS_WARNING="1",
+               HF_HUB_DISABLE_XET="1",  # plain HTTPS resumes reliably behind a proxy
+               # on a GPU, transformers would fetch kernels that need Triton (not on Windows)
+               USE_HUB_KERNELS="NO",
                # these models are public: do not send a saved (possibly expired) token
                HF_HUB_DISABLE_IMPLICIT_TOKEN="1")
     env.pop("HF_TOKEN", None)
@@ -51,62 +58,61 @@ def tee(cmd, log):
     return proc.wait()
 
 
-def prepare_env(name, log):
+def has_nvidia_gpu():
+    smi = shutil.which("nvidia-smi")
+    return bool(smi) and not subprocess.run([smi, "-L"], capture_output=True).returncode
+
+
+def prepare_env(name, spec, log):
+    """Create the model's environment if needed and return its Python."""
     folder = ENVS / name
-    python = folder / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    if not python.exists():
+    python = str(folder / ("Scripts/python.exe" if os.name == "nt" else "bin/python"))
+    if not os.path.exists(python):
         print(f"Creating environment {folder}")
         if tee([sys.executable, "-m", "venv", str(folder)], log):
             raise RuntimeError("could not create the environment")
+
+    if spec["cuda_torch"] and has_nvidia_gpu():
+        check = "import sys, torch; sys.exit(not torch.cuda.is_available())"
+        if subprocess.run([python, "-c", check], capture_output=True).returncode:
+            print("NVIDIA GPU found: installing the CUDA build of PyTorch (about 2.5 GB)")
+            if tee([python, "-m", "pip", "install", *CUDA_TORCH], log):
+                print("Could not install it; this model will run on the CPU")
+
+    # truststore lets Python trust the certificates Windows trusts (company proxies)
+    packages = ["truststore", "huggingface_hub", *spec["packages"]]
     marker = folder / "installed.ok"
-    if not marker.exists():
-        if tee([str(python), "-m", "pip", "install", *PACKAGES[name]], log):
+    if not marker.exists() or marker.read_text() != "\n".join(packages):
+        if tee([python, "-m", "pip", "install", *packages], log):
             raise RuntimeError("package installation failed")
-        marker.write_text("ok")
-    # lets Python trust the certificates that Windows trusts (company proxies)
-    if subprocess.run([str(python), "-c", "import truststore"], capture_output=True).returncode:
-        if tee([str(python), "-m", "pip", "install", "truststore"], log):
-            raise RuntimeError("could not install truststore")
-    return str(python)
-
-
-def worker(name, rest):
-    """Runs inside the model's environment."""
-    try:
-        import truststore
-        truststore.inject_into_ssl()  # certificate checking stays on
-    except ImportError:
-        pass
-    import runpy
-    sys.path.insert(0, str(ROOT))
-    sys.argv = ["run.py", name, *rest]
-    runpy.run_path(str(ROOT / "run.py"), run_name="__main__")
+        marker.write_text("\n".join(packages))
+    return python
 
 
 def main():
-    if len(sys.argv) > 2 and sys.argv[1] == "--worker":
-        return worker(sys.argv[2], sys.argv[3:])
+    models = load_models()
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("models", nargs="*", help=", ".join(PACKAGES))
-    p.add_argument("--limit", type=int, help="only the first N lines")
-    p.add_argument("--no-venv", action="store_true", help="use this Python as it is")
+    p.add_argument("models", nargs="*", help=", ".join(models))
+    p.add_argument("--limit", type=int, default=3, help="first N lines (default: 3)")
+    p.add_argument("--download-only", action="store_true")
     a = p.parse_args()
-    unknown = set(a.models) - set(PACKAGES)
+    unknown = set(a.models) - set(models)
     if unknown:
         p.error(f"unknown model: {', '.join(unknown)}")
     if sys.version_info < (3, 10):
         p.error("Python 3.10 or newer is required")
+
     (ROOT / "logs").mkdir(exist_ok=True)
     results = {}
-    for name in a.models or PACKAGES:
+    for name in a.models or models:
         print(f"\n===== {name} =====", flush=True)
         with open(ROOT / "logs" / f"{name}.log", "wb") as log:
             try:
-                python = sys.executable if a.no_venv else prepare_env(name, log)
-                cmd = [python, str(Path(__file__).resolve()), "--worker", name]
-                if a.limit:
-                    cmd += ["--limit", str(a.limit)]
+                python = prepare_env(name, models[name], log)
+                cmd = [python, "-m", "tts_eval", name, "--limit", str(a.limit)]
+                if a.download_only:
+                    cmd.append("--download-only")
                 results[name] = "FAILED, see log" if tee(cmd, log) else "ok"
             except KeyboardInterrupt:
                 print("\nStopped. Run the same command again to continue.")
